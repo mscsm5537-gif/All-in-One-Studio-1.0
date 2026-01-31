@@ -1,4 +1,3 @@
-
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { 
   Clapperboard, 
@@ -164,7 +163,6 @@ interface NotificationState {
   solution?: string;
 }
 
-// Audio Decode Utils
 const decode = (base64: string) => {
   const binaryString = atob(base64);
   const len = binaryString.length;
@@ -274,7 +272,30 @@ const App: React.FC = () => {
     "최종 대본 렌더링 및 스토리보드 동기화 중..."
   ];
 
-  // --- TTS 기능 구현 (여성 목소리 'Kore' 고정) ---
+  const checkApiStatus = useCallback(async () => {
+    try {
+      // @ts-ignore
+      const ok = await window.aistudio.hasSelectedApiKey();
+      setHasApiKey(ok);
+      return ok;
+    } catch (e) {
+      setHasApiKey(false);
+      return false;
+    }
+  }, []);
+
+  const handleOpenKeySelection = async () => {
+    try {
+      // @ts-ignore
+      await window.aistudio.openSelectKey();
+      // Assume selection was successful to mitigate race condition
+      setHasApiKey(true);
+      showToast("AI 키 선택 창이 호출되었습니다. 사용 가능한 키를 선택해 주세요.", "info");
+    } catch (e) {
+      console.error("API Key selection error", e);
+    }
+  };
+
   const speakStatus = async (text: string) => {
     try {
       const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
@@ -305,7 +326,10 @@ const App: React.FC = () => {
         source.connect(ctx.destination);
         source.start();
       }
-    } catch (e) {
+    } catch (e: any) {
+      if (e.message?.includes("Requested entity was not found")) {
+        setHasApiKey(false);
+      }
       console.error("TTS failed", e);
     }
   };
@@ -396,23 +420,13 @@ const App: React.FC = () => {
     initFresh();
     const handleClickOutside = () => setActiveDropdown(null);
     window.addEventListener('click', handleClickOutside);
-    return () => window.removeEventListener('click', handleClickOutside);
-  }, [createEmptyScenes]);
-
-  useEffect(() => {
-    localStorage.setItem('independent_notepad_temp_v5.5', notepadText);
-  }, [notepadText]);
-
-  useEffect(() => {
-    const checkApi = async () => {
-      // @ts-ignore
-      const ok = await window.aistudio.hasSelectedApiKey();
-      setHasApiKey(ok);
+    checkApiStatus();
+    const apiInterval = setInterval(checkApiStatus, 5000);
+    return () => {
+      window.removeEventListener('click', handleClickOutside);
+      clearInterval(apiInterval);
     };
-    checkApi();
-    const apiInterval = setInterval(checkApi, 5000);
-    return () => clearInterval(apiInterval);
-  }, []);
+  }, [createEmptyScenes, checkApiStatus]);
 
   const [batchStatus, setBatchStatus] = useState<{ type: 'none' | 'image' | 'prompt' | 'synthesize' | 'video'; current: number; total: number; }>({ type: 'none', current: 0, total: 0 });
   const isBatchRunning = batchStatus.type !== 'none';
@@ -423,18 +437,6 @@ const App: React.FC = () => {
   const excelInputRef = useRef<HTMLInputElement>(null);
   const jsonInputRef = useRef<HTMLInputElement>(null);
   const sceneRefs = useRef<{ [key: string]: HTMLDivElement | null }>({});
-
-  const checkApiKeyStatus = async () => {
-    try {
-      // @ts-ignore
-      const ok = await window.aistudio.hasSelectedApiKey();
-      setHasApiKey(ok);
-      return ok;
-    } catch (e) {
-      setHasApiKey(false);
-      return false;
-    }
-  };
 
   const handleUpdateScene = (id: string, updates: Partial<Scene>) => {
     setScenes(prev => {
@@ -459,7 +461,8 @@ const App: React.FC = () => {
       const refined = await refineGeneralText(storyTopic);
       setStoryTopic(refined);
       showToast("입력된 텍스트의 맞춤법이 교정되었습니다.", "info");
-    } catch (error) {
+    } catch (error: any) {
+      if (error.message?.includes("Requested entity was not found")) setHasApiKey(false);
       console.error(error);
       showToast("맞춤법 교정 중 오류 발생", "error");
     } finally {
@@ -469,74 +472,15 @@ const App: React.FC = () => {
 
   const handleRefineSceneText = async (sceneId: string, field: 'topic' | 'direction' | 'dialogue', originalText: string) => {
     if (!originalText.trim()) return;
-    handleUpdateScene(sceneId, { isAnalyzingPrompt: true });
     try {
-      let refined = '';
-      if (field === 'topic') {
-        refined = await refineStoryTopic(originalText);
-      } else {
-        refined = await refineGeneralText(originalText);
-      }
-      handleUpdateScene(sceneId, { [field]: refined, isAnalyzingPrompt: false });
-    } catch (e) {
-      console.error(e);
-      handleUpdateScene(sceneId, { isAnalyzingPrompt: false });
+      const refined = await refineGeneralText(originalText);
+      handleUpdateScene(sceneId, { [field]: refined });
+      showToast("텍스트가 교정되었습니다.", "info");
+    } catch (error: any) {
+      if (error.message?.includes("Requested entity was not found")) setHasApiKey(false);
+      console.error(error);
+      showToast("텍스트 교정 중 오류 발생", "error");
     }
-  };
-
-  const handleClearAllTexts = () => {
-    if (!confirm("모든 씬의 텍스트 내용(주제, 지문, 대사)을 삭제하시겠습니까? 이미지는 유지됩니다.")) return;
-    setScenes(prev => prev.map(s => ({ ...s, topic: '', direction: '', dialogue: '', videoPrompt: undefined })));
-    setOverallStory('');
-    setStoryTopic('');
-    showToast("모든 텍스트가 삭제되었습니다.");
-  };
-
-  const handleDeleteSelectedTexts = () => {
-    if (selectedSceneIds.size === 0) return alert("글자를 삭제할 컷을 먼저 선택해주세요.");
-    if (!confirm(`선택된 ${selectedSceneIds.size}개 컷의 텍스트(주제, 지문, 대사)만 삭제하시겠습니까? 이미지는 유지됩니다.`)) return;
-
-    setScenes(prev => prev.map(s => 
-      selectedSceneIds.has(s.id) 
-        ? { ...s, topic: '', direction: '', dialogue: '', videoPrompt: undefined }
-        : s
-    ));
-    showToast("선택된 컷의 글자만 삭제되었습니다.");
-  };
-
-  const handleDeleteSelectedScenes = () => {
-    if (selectedSceneIds.size === 0) return alert("삭제할 컷을 먼저 선택해주세요.");
-    if (!confirm(`선택된 ${selectedSceneIds.size}개의 컷을 완전히 삭제하시겠습니까? 삭제 후 타임라인이 재정렬됩니다.`)) return;
-
-    setScenes(prev => {
-      const next = prev.filter(s => !selectedSceneIds.has(s.id));
-      return next.map((s, i) => ({ ...s, timeIndex: i * SCENE_INTERVAL }));
-    });
-    setSelectedSceneIds(new Set());
-    setLastSelectedId(null);
-    showToast("선택된 컷이 완전히 삭제되었습니다.");
-  };
-
-  const handleFullReset = async () => {
-    if (!confirm("프로젝트의 모든 데이터(이미지, 출연진, 텍스트)를 초기화하고 초기 상태로 되돌리시겠습니까? 이 작업은 되돌릴 수 없습니다.")) return;
-    
-    setCharacters([]);
-    setOverallStory('');
-    setStoryTopic('');
-    
-    if (confirm("메모장의 내용도 함께 초기화하시겠습니까?")) {
-      setNotepadText('');
-      localStorage.removeItem('independent_notepad_temp_v5.5');
-    }
-
-    setDuration(Duration.ONE_MIN);
-    setGlobalAspectRatio('16:9');
-    setScenes(createEmptyScenes(Duration.ONE_MIN, '16:9'));
-    setSelectedSceneIds(new Set());
-    setLastSelectedId(null);
-    
-    await clearProject();
-    showToast("프로젝트가 완전히 초기화되었습니다.");
   };
 
   const handleAnalyzePrompt = async (scene: Scene) => {
@@ -550,7 +494,8 @@ const App: React.FC = () => {
         return true;
       }
       throw new Error("분석 실패");
-    } catch (err) {
+    } catch (err: any) {
+      if (err.message?.includes("Requested entity was not found")) setHasApiKey(false);
       console.error(err);
       handleUpdateScene(scene.id, { isAnalyzingPrompt: false });
       showToast("프롬프트 분석 중 오류 발생", "error", "텍스트 내용이 너무 짧거나 비어있는지 확인해 주세요.");
@@ -599,26 +544,14 @@ const App: React.FC = () => {
     setLastSelectedId(id);
   };
 
-  const handleOpenKey = async () => {
-    try {
-      // @ts-ignore
-      await window.aistudio.openSelectKey();
-      setHasApiKey(true);
-      // API 키 선택 후 자동 저장 실행
-      await syncToDB();
-      showToast("API 키가 선택되었으며 프로젝트가 저장되었습니다.", "info");
-    } catch (e) { console.error(e); }
-  };
-
   const handleBatchAction = async (type: 'image' | 'prompt' | 'synthesize' | 'video', skipConfirm: boolean = false, overrideScenes?: Scene[]) => {
     const baseScenes = overrideScenes || scenes;
     const targetScenes = selectedSceneIds.size > 0 ? baseScenes.filter(s => selectedSceneIds.has(s.id)) : baseScenes;
     
     if (type === 'video') {
-      const ok = await checkApiKeyStatus();
+      const ok = await checkApiStatus();
       if (!ok) {
-        // @ts-ignore
-        await window.aistudio.openSelectKey();
+        await handleOpenKeySelection();
         return;
       }
 
@@ -655,6 +588,7 @@ const App: React.FC = () => {
         else await handleAnalyzePrompt(scene);
       } catch (err: any) { 
         if (err.message === "Request Aborted") break; 
+        if (err.message?.includes("Requested entity was not found")) setHasApiKey(false);
         console.error("Batch error at scene", scene.id, err); 
       }
       await new Promise(r => setTimeout(r, 800));
@@ -700,7 +634,8 @@ const App: React.FC = () => {
       if (summary) {
           setOverallStory(summary);
       }
-    } catch (err) { 
+    } catch (err: any) { 
+      if (err.message?.includes("Requested entity was not found")) setHasApiKey(false);
       console.error(err);
       showToast("줄거리 요약 실패", "error", "작성된 씬의 내용이 분석하기에 너무 부족합니다.");
     } finally { setIsSummarizing(false); }
@@ -786,6 +721,7 @@ const App: React.FC = () => {
       } else throw new Error("결과 없음");
     } catch (err: any) { 
       if (err.message === "Request Aborted") return;
+      if (err.message?.includes("Requested entity was not found")) setHasApiKey(false);
       console.error(err); 
       setIsGeneratingStory(false);
       setStoryProgress(0);
@@ -833,7 +769,8 @@ const App: React.FC = () => {
         if (zoomedScene?.id === nextScene.id) setZoomedScene(updatedNextScene);
         await handleGenerate(updatedNextScene, false);
       }
-    } catch (error) { 
+    } catch (error: any) { 
+      if (error.message?.includes("Requested entity was not found")) setHasApiKey(false);
       console.error(error); 
       showToast("스토리 확장 추천 실패", "error", "이전 장면들의 데이터가 분석하기에 부족하거나 API 오류가 발생했습니다.");
     } finally { 
@@ -852,7 +789,6 @@ const App: React.FC = () => {
       signal = controller.signal;
     }
     try {
-      // includeKoreanSubtitles 매개변수 제거
       const imageUrl = await generateSceneImage(scene, characters, synthesize, 3, signal, 'gemini-2.5-flash-image', '1K');
       if (imageUrl) {
         handleUpdateScene(scene.id, { imageUrl, isGenerating: false });
@@ -869,6 +805,7 @@ const App: React.FC = () => {
         delete cardAbortControllers.current[scene.id];
         return false;
       }
+      if (err.message?.includes("Requested entity was not found")) setHasApiKey(false);
       console.error(err);
       handleUpdateScene(scene.id, { isGenerating: false });
       if (zoomedScene?.id === scene.id) setZoomedScene(prev => prev ? { ...prev, isGenerating: false } : null);
@@ -945,7 +882,8 @@ const App: React.FC = () => {
         setOverallStory(text.substring(0, 1000) + (text.length > 1000 ? "..." : ""));
         setShowSynopsisPopup(true);
       } else throw new Error("분석 실패");
-    } catch (err) { 
+    } catch (err: any) { 
+      if (err.message?.includes("Requested entity was not found")) setHasApiKey(false);
       console.error(err); 
       showToast("텍스트 파일 분석 실패", "error", "파일 형식이 올바르지 않거나 너무 긴 텍스트입니다.");
     } finally { setIsParsingScenario(false); e.target.value = ''; }
@@ -1018,14 +956,8 @@ const App: React.FC = () => {
   };
 
   const exportAsScriptOnlyTxt = () => {
-    const text = scenes.map((s, i) => 
-      `컷 #${i + 1} (${formatTime(s.timeIndex)})\n` +
-      `[연출 지문]\n${s.direction || '-'}\n\n` +
-      `[등장인물 대사]\n${s.dialogue || '-'}\n\n` +
-      `[AI 영상 프롬프트]\n한글: ${s.videoPrompt?.kr || '-'}\n영문: ${s.videoPrompt?.en || '-'}\n` +
-      `----------------------------------------`
-    ).join('\n\n');
-    downloadFile(text, `지문_대사_프롬프트_${getNowString()}.txt`, 'text/plain');
+    const text = scenes.map((s, i) => `컷 #${i + 1} (${formatTime(s.timeIndex)})\n연출 지문: ${s.direction || '-'}\n대사: ${s.dialogue || '-'}\n프롬프트 (한글): ${s.videoPrompt?.kr || '-'}\n프롬프트 (영문): ${s.videoPrompt?.en || '-'}\n----------------------------------------`).join('\n\n');
+    downloadFile(text, `프로젝트_대본지문_${getNowString()}.txt`, 'text/plain');
   };
 
   const downloadAllImages = async () => {
@@ -1372,6 +1304,24 @@ const App: React.FC = () => {
           </div>
           <div className="flex-1 overflow-y-auto px-6 py-8 space-y-8 custom-scrollbar scroll-smooth">
             <div className="space-y-3">
+              <button 
+                onClick={handleOpenKeySelection} 
+                className={`w-full bg-stone-950 border-2 rounded-2xl p-4 flex items-center justify-between group transition-all shadow-[0_0_15px_rgba(16,185,129,0.05)] active:scale-[0.98] ${hasApiKey ? 'border-emerald-500/40 hover:border-emerald-500' : 'border-orange-500/40 hover:border-orange-500'}`}
+              >
+                <div className="flex items-center space-x-4">
+                  <div className={`w-10 h-10 rounded-2xl flex items-center justify-center text-white shadow-lg group-hover:scale-110 transition-transform ${hasApiKey ? 'bg-emerald-600' : 'bg-orange-600'}`}>
+                    <Key size={20} />
+                  </div>
+                  <span className="text-[15px] font-black text-white uppercase tracking-tight">API 키 설정 (유료)</span>
+                </div>
+                <div className="flex items-center space-x-2">
+                  <span className={`text-[10px] font-black uppercase tracking-tighter ${hasApiKey ? 'text-emerald-500' : 'text-orange-500'}`}>
+                    {hasApiKey ? '연결됨' : '키 필요'}
+                  </span>
+                  <div className={`w-2 h-2 rounded-full ${hasApiKey ? 'bg-emerald-500 animate-pulse' : 'bg-orange-500 animate-bounce'}`} />
+                </div>
+              </button>
+
               <button onClick={() => setShowUserGuide(true)} className="w-full bg-stone-950 border-2 border-orange-500/40 rounded-2xl p-4 flex items-center justify-between group hover:border-orange-500 transition-all shadow-[0_0_15px_rgba(249,115,22,0.1)] active:scale-[0.98]">
                 <div className="flex items-center space-x-4"><div className="w-10 h-10 bg-orange-500 rounded-2xl flex items-center justify-center text-white shadow-lg group-hover:scale-110 transition-transform"><BookOpen size={20} /></div><span className="text-[15px] font-black text-white uppercase tracking-tight">사용자 가이드</span></div>
                 <ChevronRightIcon size={20} className="text-orange-500 group-hover:translate-x-1 transition-transform" />
@@ -1396,7 +1346,6 @@ const App: React.FC = () => {
               </div>
             </section>
             <section className="space-y-6 pt-4 border-t border-stone-800/50">
-              <div className="flex items-center justify-between"><div className="flex items-center space-x-2 text-white"><Settings size={20} className="text-emerald-500" /><h2 className="text-[15px] font-black text-white">유료 API 선택</h2></div><button onClick={handleOpenKey} className={`p-2 rounded-xl transition-all shadow-lg ${hasApiKey ? 'bg-emerald-500 text-white' : 'bg-orange-500 text-white'}`}><Key size={20} /></button></div>
               <div className="space-y-3"><p className="text-[15px] font-black text-white uppercase tracking-widest px-1">화면비율</p><div className="grid grid-cols-2 gap-2"><button onClick={() => { setGlobalAspectRatio('16:9'); setScenes(prev => prev.map(s => ({ ...s, aspectRatio: '16:9' }))); }} className={`py-3 rounded-2xl flex items-center justify-center space-x-2 transition-all border-2 ${globalAspectRatio === '16:9' ? 'bg-emerald-600/20 border-emerald-500 text-white shadow-[0_0_15px_rgba(16,185,129,0.2)]' : 'bg-stone-800/40 border-stone-700/50 text-white hover:text-white'}`}><Monitor size={16} /><span className="text-sm font-black">16:9 가로</span></button><button onClick={() => { setGlobalAspectRatio('9:16'); setScenes(prev => prev.map(s => ({ ...s, aspectRatio: '9:16' }))); }} className={`py-3 rounded-2xl flex items-center justify-center space-x-2 transition-all border-2 ${globalAspectRatio === '9:16' ? 'bg-emerald-600/20 border-emerald-500 text-white shadow-[0_0_15px_rgba(16,185,129,0.2)]' : 'bg-stone-800/40 border-stone-700/50 text-white hover:text-white'}`}><Smartphone size={16} /><span className="text-sm font-black">9:16 세로</span></button></div></div>
               <div className="grid grid-cols-3 gap-2">{DURATION_OPTIONS.map((opt) => (<button key={opt.value} onClick={() => handleDurationRevert(opt.value)} className={`py-3 text-[13px] font-black rounded-xl transition-all active:scale-95 border-2 ${duration === opt.value ? 'bg-emerald-600 text-white border-emerald-600 shadow-[0_5px_15px_rgba(16,185,129,0.3)]' : 'bg-stone-800/60 text-white border-stone-700/50 hover:bg-stone-700 hover:text-white hover:border-stone-600'}`}>{opt.label}</button>))}</div>
             </section>
@@ -1409,7 +1358,7 @@ const App: React.FC = () => {
         </aside>
 
         <main className="flex-1 flex flex-col min-w-0 bg-stone-950">
-          <header className="min-h-[220px] bg-stone-900/50 border-b border-stone-800/50 px-8 flex flex-col justify-center sticky top-0 z-20 backdrop-blur-xl space-y-4 flex-shrink-0 py-6">
+          <header className="min-h-[160px] bg-stone-900/50 border-b border-stone-800/50 px-8 flex flex-col justify-center sticky top-0 z-20 backdrop-blur-xl space-y-4 flex-shrink-0 py-6">
             {activeCompression && (
               <div className="absolute top-0 left-0 right-0 z-[100] animate-in slide-in-from-top duration-300">
                 <div className="bg-emerald-600/95 backdrop-blur-md h-12 flex items-center justify-between px-8 border-b border-emerald-500 shadow-xl">
@@ -1435,7 +1384,6 @@ const App: React.FC = () => {
                   <div className="w-[1px] h-4 bg-stone-800 mx-1" /><button onClick={toggleFullscreen} className="px-4 py-1.5 rounded-lg transition-all flex items-center space-x-2 text-white hover:bg-emerald-600/20 hover:text-emerald-400">{isFullscreen ? <Minimize2 size={16} /> : <Maximize2 size={16} />}<span className="text-[12px] font-black uppercase tracking-tight">전체화면</span></button>
                 </div>
                 <div className="flex items-center space-x-4">
-                  <div className="flex items-center space-x-2 px-3 py-1.5 bg-emerald-500/5 border border-emerald-500/20 rounded-full"><CloudCheck size={12} className="text-emerald-500" /><span className="text-[11px] font-black text-emerald-500 uppercase tracking-tighter">세션 모드 활성 (Session Active)</span></div>
                   <button onClick={syncToDB} disabled={isSyncing} className="flex items-center space-x-1.5 px-6 py-2 bg-stone-800 border border-stone-800 rounded-xl text-white hover:bg-white/10 transition-all">{isSyncing ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}<span className="text-[12px] font-black uppercase tracking-tight">저장</span></button>
                 </div>
               </div>
@@ -1498,7 +1446,6 @@ const App: React.FC = () => {
               </div>
             </div>
             
-            {/* 바로가기: 헤더 하단에 8단 그리드로 배치 */}
             <div className="border-t border-stone-800/30 pt-3 mt-1">
               <div className="flex items-center space-x-2 mb-3 px-1">
                 <Link2 size={14} className="text-emerald-500" />

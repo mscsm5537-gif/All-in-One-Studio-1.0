@@ -47,6 +47,17 @@ const QuickImageGenModal: React.FC<QuickImageGenModalProps> = ({ onClose }) => {
     }
   };
 
+  const checkKeyBeforeAction = async () => {
+    // @ts-ignore
+    const hasKey = await window.aistudio.hasSelectedApiKey();
+    if (!hasKey) {
+      // @ts-ignore
+      await window.aistudio.openSelectKey();
+      return false;
+    }
+    return true;
+  };
+
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
@@ -56,6 +67,11 @@ const QuickImageGenModal: React.FC<QuickImageGenModalProps> = ({ onClose }) => {
   };
 
   const handleGenerate = async () => {
+    if (model.includes('pro')) {
+      const ok = await checkKeyBeforeAction();
+      if (!ok) return;
+    }
+
     if (!prompt.trim() && !sourceImage) {
       alert("참조 이미지(가이드)를 업로드하거나 상세 명령어를 입력해주세요.");
       return;
@@ -112,9 +128,14 @@ const QuickImageGenModal: React.FC<QuickImageGenModalProps> = ({ onClose }) => {
           }
         }
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error(err);
-      alert("이미지 생성 엔진 오류가 발생했습니다. API 키나 인터넷 연결을 확인하세요.");
+      if (err.message?.includes("Requested entity was not found")) {
+        // @ts-ignore
+        await window.aistudio.openSelectKey();
+      } else {
+        alert("이미지 생성 엔진 오류가 발생했습니다. API 키나 인터넷 연결을 확인하세요.");
+      }
     } finally {
       setIsGenerating(false);
       stopProgress();
@@ -124,13 +145,8 @@ const QuickImageGenModal: React.FC<QuickImageGenModalProps> = ({ onClose }) => {
   const handleGenerateVideoFromImage = async () => {
     if (!generatedImage) return;
     
-    // @ts-ignore
-    const hasKey = await window.aistudio.hasSelectedApiKey();
-    if (!hasKey) {
-      // @ts-ignore
-      await window.aistudio.openSelectKey();
-      return;
-    }
+    const ok = await checkKeyBeforeAction();
+    if (!ok) return;
 
     setIsVideoGenerating(true);
     setGeneratedVideoUrl(null);
@@ -172,9 +188,14 @@ const QuickImageGenModal: React.FC<QuickImageGenModalProps> = ({ onClose }) => {
           setRenderPercent(100);
         }
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error(err);
-      alert("영상 제작 중 오류가 발생했습니다.");
+      if (err.message?.includes("Requested entity was not found")) {
+        // @ts-ignore
+        await window.aistudio.openSelectKey();
+      } else {
+        alert("영상 제작 중 오류가 발생했습니다.");
+      }
     } finally {
       setIsVideoGenerating(false);
       stopProgress();

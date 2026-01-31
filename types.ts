@@ -1,11 +1,12 @@
+
 export interface Character {
   id: string;
   name: string;
   imageUrl: string;
   base64Data?: string;
-  outfit?: string; // 의상 정보
-  hair?: string;   // 헤어 스타일 정보
-  props?: string;  // 주요 소품 정보
+  outfit?: string;
+  hair?: string;
+  props?: string;
 }
 
 export interface MusicTrack {
@@ -13,12 +14,6 @@ export interface MusicTrack {
   name: string;
   url: string;
   file: File;
-}
-
-export interface BackgroundAsset {
-  id: string;
-  name: string;
-  imageUrl: string;
 }
 
 export interface Shortcut {
@@ -29,17 +24,17 @@ export interface Shortcut {
 
 export interface Scene {
   id: string;
-  timeIndex: number; // in seconds
+  timeIndex: number;
   topic: string;
   direction: string;
   dialogue: string;
   imageUrl: string | null;
-  videoUrl?: string | null; // 생성된 영상 데이터 (base64)
-  characterIds?: string[]; // IDs of characters in this specific scene
-  cameraShot?: string; // e.g., CU, MS, WS, FS
-  cameraAngle?: string; // e.g., Eye Level, Low Angle, High Angle
-  aspectRatio?: "1:1" | "3:4" | "4:3" | "9:16" | "16:9"; // 화면 비율 추가
-  visualStyle?: string; // K-Drama Visual Style
+  videoUrl?: string | null;
+  characterIds?: string[];
+  cameraShot?: string;
+  cameraAngle?: string;
+  aspectRatio?: "1:1" | "3:4" | "4:3" | "9:16" | "16:9";
+  visualStyle?: string;
   videoPrompt?: {
     kr: string;
     en: string;
@@ -57,4 +52,4 @@ export enum Duration {
   FIFTEEN_MIN = 900
 }
 
-export const SCENE_INTERVAL = 5; // 5 seconds
+export const SCENE_INTERVAL = 5;

@@ -218,6 +218,10 @@ const ProductionStudioModal: React.FC<ProductionStudioModalProps> = ({
         setRenderPercent(100);
       }
     } catch (err: any) {
+      if (err.message?.includes("Requested entity was not found")) {
+        // @ts-ignore
+        await window.aistudio.openSelectKey();
+      }
       if (err.message !== "Request Aborted") alert("이미지 생성 중 오류가 발생했습니다.");
     } finally {
       setIsGenerating(false);
@@ -295,7 +299,7 @@ const ProductionStudioModal: React.FC<ProductionStudioModalProps> = ({
           ) : (
             <div className="text-stone-800 flex flex-col items-center space-y-8"><Clapperboard size={180} className="opacity-5 text-white" /><p className="font-black uppercase tracking-[0.5em] text-xl opacity-20 text-white">데이터 대기 중</p></div>
           )}
-          <div className="absolute bottom-10 left-10 flex items-center space-x-4"><div className="px-10 py-5 bg-black/60 backdrop-blur-3xl rounded-[32px] border border-white/10 flex items-center space-x-6 shadow-2xl"><div className={`w-4 h-4 rounded-full ${activeTab === 'video' ? 'bg-orange-500 shadow-[0_0_20px_rgba(249,115,22,1)]' : 'bg-emerald-500 shadow-[0_0_20px_rgba(16,185,129,1)]'} animate-pulse`} /><span className="text-[15px] font-black uppercase tracking-[0.3em] text-white italic">AI Cinema Build v5.5</span></div></div>
+          <div className="absolute bottom-10 left-10 flex items-center space-x-4"><div className="px-10 py-5 bg-black/60 backdrop-blur-3xl rounded-[32px] border border-white/10 flex items-center space-x-6 shadow-2xl"><div className={`w-4 h-4 rounded-full ${activeTab === 'video' ? 'bg-orange-500 shadow-[0_0_20px_rgba(249,115,22,1)]' : 'bg-emerald-500 shadow-[0_0_20px_rgba(16,185,129,1)]'} animate-pulse`} /><span className="text-[15px] font-black uppercase tracking-[0.3em] text-white italic">AI Cinema Build v1.0</span></div></div>
         </div>
 
         <div className="w-full md:w-[540px] p-12 flex flex-col space-y-10 overflow-y-auto no-scrollbar bg-stone-900 shadow-[-60px_0_120px_rgba(0,0,0,0.6)] border-l border-white/5">
@@ -369,18 +373,26 @@ const ProductionStudioModal: React.FC<ProductionStudioModalProps> = ({
 
             <div className="space-y-6">
               <div className="flex items-center justify-between px-1">
-                <label className="text-[13px] font-black text-stone-200 uppercase tracking-widest flex items-center space-x-3"><Wand2 size={20} className={activeTab === 'video' ? 'text-orange-500' : 'text-emerald-500'} /><span>시네마틱 시나리오</span></label>
-                <button onClick={async () => { setIsOptimizing(true); try { const optimized = await generateVideoPrompt({ ...scene, cameraShot: localShot, cameraAngle: localAngle }, characters); if (optimized) setCustomPrompt(optimized.en); } finally { setIsOptimizing(false); } }} disabled={isOptimizing} className={`text-[11px] font-black text-white ${activeTab === 'video' ? 'bg-orange-600/20 border-orange-500/30 hover:bg-orange-600' : 'bg-emerald-600/20 border-emerald-500/30 hover:bg-emerald-600'} px-4 py-2 rounded-xl border flex items-center space-x-2 transition-all`}>{isOptimizing ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}<span>AI 최적화</span></button>
+                 <label className="text-[13px] font-black text-stone-300 uppercase tracking-widest">맞춤형 연출 지문 (Prompt)</label>
+                 <button onClick={() => setCustomPrompt(scene.videoPrompt?.en || scene.direction || '')} className="text-[10px] font-black text-stone-600 hover:text-white flex items-center space-x-1 uppercase transition-colors"><RefreshCcw size={10} /><span>초기화</span></button>
               </div>
-              <textarea value={customPrompt} onChange={(e) => setCustomPrompt(e.target.value)} placeholder="장면의 디테일한 움직임, 조명, 인물의 표정을 상세히 기술하세요..." className={`w-full h-44 bg-stone-950 border-2 border-stone-800 rounded-[32px] p-8 text-[16px] font-bold text-white focus:border-${activeTab === 'video' ? 'orange' : 'emerald'}-500 outline-none resize-none leading-relaxed transition-all shadow-inner`} />
+              <textarea 
+                value={customPrompt} 
+                onChange={(e) => setCustomPrompt(e.target.value)}
+                className={`w-full h-32 bg-stone-950 border-2 border-stone-800 rounded-[28px] p-6 text-[15px] font-bold text-white outline-none focus:border-${activeTab === 'video' ? 'orange' : 'emerald'}-500 transition-all shadow-inner resize-none leading-relaxed`}
+                placeholder="AI에게 전달할 정밀 연출 지시사항을 입력하세요..."
+              />
             </div>
-
-            <div className="space-y-6 pt-6">
-              <button onClick={activeTab === 'image' ? handleGenerateImage : handleGenerateVideo} disabled={isGenerating} className={`w-full py-8 rounded-[40px] font-black text-3xl tracking-tighter uppercase italic flex items-center justify-center space-x-6 transition-all ${activeTab === 'image' ? 'bg-emerald-600 hover:bg-emerald-500' : 'bg-orange-600 hover:bg-orange-500 shadow-orange-600/20'} shadow-2xl active:scale-95 disabled:opacity-40`}>
-                {isGenerating ? <Loader2 size={40} className="animate-spin text-white" /> : (activeTab === 'image' ? <RefreshCcw size={40} /> : <Zap size={40} />)}
-                <span>{activeTab === 'image' ? '고화질 이미지 렌더링' : '시네마틱 영상 생성'}</span>
+            
+            <div className="pt-6">
+              <button 
+                onClick={activeTab === 'video' ? handleGenerateVideo : handleGenerateImage}
+                disabled={isGenerating}
+                className={`w-full py-8 ${activeTab === 'video' ? 'bg-orange-600 hover:bg-orange-500' : 'bg-emerald-600 hover:bg-emerald-500'} text-white rounded-[32px] font-black text-2xl uppercase italic tracking-tighter flex items-center justify-center space-x-5 transition-all shadow-2xl disabled:opacity-50`}
+              >
+                {isGenerating ? <Loader2 size={32} className="animate-spin" /> : <Zap size={32} fill="currentColor" />}
+                <span>{activeTab === 'video' ? '시네마틱 영상 생성' : '시각화 이미지 렌더링'}</span>
               </button>
-              {!batchInfo && tempImage && !isGenerating && activeTab === 'image' && (<button onClick={() => { onUpdateScene(scene.id, { imageUrl: tempImage, cameraShot: localShot, cameraAngle: localAngle, aspectRatio: localRatio, direction: customPrompt }); alert("적용되었습니다."); }} className="w-full py-7 bg-white text-black hover:bg-stone-200 rounded-[40px] font-black text-xl uppercase flex items-center justify-center space-x-5 shadow-xl transition-all active:scale-95"><CheckCircle size={32} /><span>스토리보드에 즉시 적용</span></button>)}
             </div>
           </div>
         </div>
