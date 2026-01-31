@@ -1,0 +1,61 @@
+
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>보디가드 일정보드</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Pretendard:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <style>
+        body { 
+          font-family: 'Pretendard', sans-serif; 
+          background-color: #0c0a09; /* stone-950 */
+          -webkit-font-smoothing: antialiased;
+          -moz-osx-font-smoothing: grayscale;
+          text-rendering: optimizeLegibility;
+          letter-spacing: -0.02em;
+          line-height: 1.5;
+        }
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #1c1917; } /* stone-900 */
+        ::-webkit-scrollbar-thumb { background: #44403c; border-radius: 4px; } /* stone-700 */
+        ::-webkit-scrollbar-thumb:hover { background: #57534e; }
+        
+        /* 가독성을 위한 기본 텍스트 렌더링 개선 */
+        input, textarea, select {
+          background-color: rgba(12, 10, 9, 0.8) !important;
+          color: #f5f5f4 !important; /* stone-100 */
+          font-family: 'Pretendard', sans-serif;
+        }
+
+        select option {
+          background-color: #1c1917;
+          color: #f5f5f4;
+        }
+
+        .custom-scrollbar::-webkit-scrollbar {
+          height: 4px;
+        }
+
+        /* 가독성 패치: 너무 작은 텍스트 방지 */
+        .text-tiny { font-size: 0.75rem; line-height: 1rem; }
+    </style>
+<script type="importmap">
+{
+  "imports": {
+    "react/": "https://esm.sh/react@^19.2.3/",
+    "react": "https://esm.sh/react@^19.2.3",
+    "@google/genai": "https://esm.sh/@google/genai@^1.37.0",
+    "react-dom/": "https://esm.sh/react-dom@^19.2.3/",
+    "lucide-react": "https://esm.sh/lucide-react@^0.562.0",
+    "xlsx": "https://esm.sh/xlsx@0.18.5",
+    "jszip": "https://esm.sh/jszip@3.10.1"
+  }
+}
+</script>
+</head>
+<body class="bg-stone-950 text-stone-100">
+    <div id="root"></div>
+</body>
+</html>
